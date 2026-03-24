@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Quantum Arlo Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://s3.tradingview.com/tv.js"></script>
+</head>
+<body>
+    <div class="glow-bg"></div>
+    
+    <!-- 1. 보안 로그인 오버레이 (생체/비밀번호) -->
+    <div id="loginOverlay" class="login-screen">
+        <div class="login-box glass-panel">
+            <div class="pulse-indicator" style="margin: 0 auto 1rem auto; width: 40px; height: 40px; box-shadow: 0 0 30px var(--primary);"></div>
+            <h1>Arlo <span>Quantum</span></h1>
+            <p>트레이딩 터미널에 접근하기 위해<br>보안 인가를 진행해 주세요.</p>
+            
+            <div class="auth-methods">
+                <input type="password" id="passInput" placeholder="보안 PIN 입력" class="glass-input">
+                <button class="btn-primary" onclick="unlockApp()">접속 (Unlock)</button>
+            </div>
+            
+            <div class="face-id-btn" onclick="unlockApp()">
+                <div class="icon-faceid"></div>
+                <span>Face ID / 지문 인식</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 차트 상세 모달 (풀 모달로 전면 복구) -->
+    <div id="chartModal" class="full-modal glass-panel" style="z-index: 2000;">
+        <div class="modal-header" style="padding: 1rem 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.05);">
+            <div style="display:flex; flex-direction:column;">
+                <h2 id="modalTitle" style="font-size:1.2rem; font-weight:800; margin:0; color:var(--text-bright);">실시간 차트</h2>
+                <span id="chartSubTitle" style="font-size:0.75rem; color:#8892b0; margin-top:2px;">시장 데이터 분석</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px;">
+                <div class="live-badge">REAL-TIME</div>
+                <button class="btn-remove" onclick="closeChart()" style="padding: 0.5rem 0.8rem; font-size: 1.1rem; border-color:rgba(255,255,255,0.1); background:rgba(255,255,255,0.03); color:#8892b0;">닫기 ✕</button>
+            </div>
+        </div>
+        
+        <div class="modal-body" style="padding:0; flex:1; display:flex; flex-direction:column; overflow:hidden; background:#000;">
+            <!-- 차트 영역 -->
+            <div id="tv_chart_container" style="flex:1; width:100%;"></div>
+            
+            <!-- 주문 컨트롤 패널 -->
+            <div id="chartOrderPanel" style="padding: 1.2rem; background: var(--bg-card); border-top: 1px solid rgba(255,255,255,0.1); box-shadow: 0 -10px 30px rgba(0,0,0,0.5);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+                    <div style="display:flex; gap:10px;">
+                        <button id="chartModeBuy" class="btn-buy active" style="padding:0.6rem 1.5rem; font-weight:700;" onclick="switchChartAction('매수')">📈 매수</button>
+                        <button id="chartModeSell" class="btn-sell" style="padding:0.6rem 1.5rem; font-weight:700;" onclick="switchChartAction('매도')">📉 매도</button>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns: 1.2fr 1fr; gap:1rem;">
+                    <div class="input-group">
+                        <label id="chartQtyLabel" style="display:block; font-size:0.75rem; color:#8892b0; margin-bottom:5px;">매수 수량</label>
+                        <input type="number" id="chartTradeForm_qty" class="glass-input" value="1" step="0.0001" style="font-size:1.1rem; padding:12px; width:100%;">
+                    </div>
+                    <div class="input-group">
+                        <label style="display:block; font-size:0.75rem; color:#8892b0; margin-bottom:5px;">주문 금액</label>
+                        <input type="number" id="chartTradeForm_amount" class="glass-input" placeholder="주문 금액" style="font-size:1.1rem; padding:12px; width:100%; border-color:rgba(255,255,255,0.05); color:#fff;">
+                    </div>
+                </div>
+
+                <div class="shortcut-container" style="margin: 1rem 0;">
+                    <button class="shortcut-btn" onclick="setQuantityByPercentage('chartTradeForm', 10, window._currentSymbol, window._currentPrice)">10%</button>
+                    <button class="shortcut-btn" onclick="setQuantityByPercentage('chartTradeForm', 30, window._currentSymbol, window._currentPrice)">30%</button>
+                    <button class="shortcut-btn" onclick="setQuantityByPercentage('chartTradeForm', 50, window._currentSymbol, window._currentPrice)">50%</button>
+                    <button class="shortcut-btn" onclick="setQuantityByPercentage('chartTradeForm', 80, window._currentSymbol, window._currentPrice)">80%</button>
+                    <button class="shortcut-btn" onclick="setQuantityByPercentage('chartTradeForm', 100, window._currentSymbol, window._currentPrice)">100%</button>
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                    <span id="chartCurrentPrice" style="font-size:0.9rem; color:#8892b0;">현재가: -</span>
+                    <span id="chartTradeForm_est" style="font-size:1.1rem; font-weight:800; color:var(--primary);">예상: ₩0</span>
+                </div>
+
+                <button id="chartConfirmBtn" class="btn-primary" style="width:100%; padding:1.2rem; font-size:1.1rem; font-weight:800; border-radius:12px; box-shadow: 0 4px 20px rgba(0,240,255,0.3);" onclick="confirmTrade('chartTradeForm', window._currentName, window._currentPrice)">🚀 주문 확정하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 메인 대시보드 Wrapper (로그인 전에는 숨김) -->
+    <div class="dashboard-container" id="mainDashboard" style="display: none; opacity: 0; transition: opacity 0.5s;">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo-area">
+                <div class="pulse-indicator" id="pulseIndicator"></div>
+                <h1>Arlo <span>Terminal</span></h1>
+            </div>
+            <div class="system-status desktop-only">
+                <div class="status-token">
+                    <span class="label">Token</span>
+                    <span class="value" id="valToken">-</span>
+                </div>
+                <div class="status-token">
+                    <span class="label">Market</span>
+                    <span class="value" id="valMarket" style="color: var(--primary);">-</span>
+                </div>
+                <div class="status-token">
+                    <span class="label">Updated</span>
+                    <span class="value" id="valLastScan">-</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- 2. 신규 종목 검색 및 추가 바 -->
+        <div class="search-bar-container">
+            <input type="text" id="searchInput" class="glass-input search-input" placeholder="주식 및 코인 검색 후 모니터링 추가 (ex. AAPL, BTC)...">
+            <button class="btn-primary search-btn" onclick="addStock()">추가</button>
+        </div>
+
+        <!-- 3. 내 보유 자산 및 잔고 현황 요약 -->
+        <section class="glass-panel balance-panel" style="margin: 0 auto 2rem auto; width: 95%; max-width: 1400px; display:flex; gap: 1rem; flex-wrap:wrap; align-items:center; justify-content:space-between; padding: 1.5rem;">
+            <div>
+                <h3 style="margin-bottom:0.5rem; color: #8892b0; font-size:0.9rem;">총 자산 평가 금액</h3>
+                <h2 class="neon-text" id="totalAssetValue" style="margin:0; font-size:1.8rem;">조회 중...</h2>
+            </div>
+            <div style="display:flex; gap: 2rem;">
+                <div>
+                    <div style="font-size:0.8rem; color:#8892b0; margin-bottom:0.3rem;">주식 예수금 (KRW)</div>
+                    <div style="font-size:1.2rem; color:var(--text-bright); font-weight:600;" id="stockBalance">조회 중...</div>
+                </div>
+                <div>
+                    <div style="font-size:0.8rem; color:#8892b0; margin-bottom:0.3rem;">코인 보유금 (USD)</div>
+                    <div style="font-size:1.2rem; color:var(--text-bright); font-weight:600;" id="coinBalance">조회 중...</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 메인 Content Grid (모바일시 세로 스크롤) -->
+        <main class="content-grid">
+            <!-- Left: 주식/코인 병합 포트폴리오 -->
+            <section class="glass-panel target-stocks">
+                <div class="panel-header">
+                    <h2>🎯 자산 모니터링 포트폴리오</h2>
+                </div>
+                <div class="stock-list" id="stockContainer">
+                    <div class="loader">상태 확인 중...</div>
+                </div>
+            </section>
+
+            <!-- Right/Bottom: 실시간 로그 -->
+            <section class="glass-panel console">
+                <div class="panel-header">
+                    <h2>📟 실시간 매매 알고리즘 터미널</h2>
+                </div>
+                <div class="log-container" id="logContainer">
+                    <div class="log-line">> 시스템 로딩 중...</div>
+                </div>
+            </section>
+        </main>
+    </div>
+    
+    <!-- 5. 자동 매매 설정 풀스크린 모달 -->
+    <div id="autoTradeModal" class="full-screen-modal">
+        <div class="modal-header">
+            <button class="btn-icon" onclick="closeAutoTrade()">←</button>
+            <h2>자동 매매 설정</h2>
+            <label class="neon-switch">
+                <input type="checkbox" id="autoTradeToggle" checked>
+                <span class="slider round"></span>
+            </label>
+        </div>
+        
+        <div class="modal-content scrollable">
+            <!-- 종목 선택 -->
+            <div class="setting-group">
+                <h3>1. 타겟 자산 선택</h3>
+                <div class="chip-group">
+                    <label class="glass-chip"><input type="radio" name="asset" value="BTC" checked><span>비트코인(BTC)</span></label>
+                    <label class="glass-chip"><input type="radio" name="asset" value="ETH"><span>이더리움(ETH)</span></label>
+                    <label class="glass-chip"><input type="radio" name="asset" value="AAPL"><span>애플(AAPL)</span></label>
+                    <label class="glass-chip"><input type="radio" name="asset" value="TSLA"><span>테슬라(TSLA)</span></label>
+                </div>
+            </div>
+
+            <!-- 투자 비중 슬라이더 -->
+            <div class="setting-group">
+                <div class="label-flex">
+                    <h3>2. 투자 가용 비중</h3>
+                    <span class="neon-text" id="allocationValue">50%</span>
+                </div>
+                <input type="range" id="allocationSlider" class="neon-slider" min="5" max="100" step="5" value="50" oninput="document.getElementById('allocationValue').innerText = this.value + '%'">
+            </div>
+
+            <!-- 수익/손절률 -->
+            <div class="setting-group">
+                <h3>3. 리스크 매니지먼트</h3>
+                <div class="input-grid">
+                    <div class="input-box">
+                        <label>목표 익절 (+%)</label>
+                        <input type="number" id="takeProfitInput" class="glass-input" value="5.0" step="0.5">
+                    </div>
+                    <div class="input-box">
+                        <label>최대 손절 (-%)</label>
+                        <input type="number" id="stopLossInput" class="glass-input" value="-3.0" step="0.5" style="color:var(--accent)">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 알고리즘 전략 -->
+            <div class="setting-group">
+                <h3>4. 트레이딩 로직 알고리즘</h3>
+                <div class="chip-group vertical">
+                    <label class="glass-chip"><input type="radio" name="strategy" value="bb" checked><span>⚡️ 볼린저 밴드 다이나믹 돌파</span></label>
+                    <label class="glass-chip"><input type="radio" name="strategy" value="rsi"><span>🎯 RSI 딥 러닝 + 다이버전스</span></label>
+                    <label class="glass-chip"><input type="radio" name="strategy" value="macd"><span>📈 MACD 시그널 크로스 타겟</span></label>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-footer">
+            <button class="btn-primary pulse" onclick="saveAutoTrade()">설정 저장 및 실행</button>
+        </div>
+    </div>
+
+    <!-- 모바일 하단 고정 네비게이션 탭 -->
+    <nav class="bottom-navbar mobile-only glass-panel">
+        <div class="nav-item active"><span class="icon">📈</span>홈</div>
+        <div class="nav-item"><span class="icon">🔍</span>탐색</div>
+        <div class="nav-item"><span class="icon">📝</span>로그</div>
+        <div class="nav-item" onclick="openAutoTrade()"><span class="icon">⚙️</span>설정</div>
+    </nav>
+
+<!-- 차트 상세 모달 제거 (중복) -->
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
