@@ -14,7 +14,7 @@
     <!-- 1. 보안 로그인 오버레이 (생체/비밀번호) -->
     <div id="loginOverlay" class="login-screen">
         <div class="login-box glass-panel">
-            <div class="pulse-indicator" style="margin: 0 auto 1rem auto; width: 40px; height: 40px; box-shadow: 0 0 30px var(--primary);"></div>
+            <img src="/static/img/alro_main.png" alt="ARLO Mascot" style="width: 120px; border-radius: 50%; display: block; margin: 0 auto 15px; box-shadow: 0 0 20px var(--primary);">
             <h1>Arlo <span>Quantum</span></h1>
             <p>트레이딩 터미널에 접근하기 위해<br>보안 인가를 진행해 주세요.</p>
             
@@ -83,14 +83,120 @@
                 <button id="chartConfirmBtn" class="btn-primary" style="width:100%; padding:1.2rem; font-size:1.1rem; font-weight:800; border-radius:12px; box-shadow: 0 4px 20px rgba(0,240,255,0.3);" onclick="confirmTrade('chartTradeForm', window._currentName, window._currentPrice)">🚀 주문 확정하기</button>
             </div>
         </div>
+        </div>
+    </div>
+
+    <!-- 4.5. 바이낸스 선물 주문 특별 모달 -->
+    <div id="binanceFuturesModalOverlay" class="binance-overlay" onclick="closeBinanceFutures(event)">
+        <div class="binance-modal" onclick="event.stopPropagation()">
+            <!-- 헤더 탭 영역 -->
+            <div class="binance-header">
+                <div class="binance-tabs">
+                    <button id="bf_margin_mode" class="binance-tab" onclick="toggleBfMarginMode()">Isolated</button>
+                    <button id="bf_leverage" class="binance-tab" onclick="changeBfLeverage()">20x</button>
+                    <button class="binance-tab active-tab" style="background:#2b3139; color:#F0B90B;">S</button>
+                    <button class="binance-tab more-btn">•••</button>
+                </div>
+            </div>
+            
+            <div class="binance-body">
+                <!-- 주문 타입 -->
+                <div class="order-types">
+                    <span class="type-link" onclick="setBfOrderType('limit')">Limit</span>
+                    <span class="type-link active-type" onclick="setBfOrderType('market')">Market</span>
+                    <span class="type-link">Stop Limit ▾</span>
+                    <span class="type-info">ⓘ</span>
+                </div>
+                
+                <!-- 사용 가능 금액 -->
+                <div class="available-balance">
+                    <div><span>Avbl</span> <span class="white-text">0.00 USDT</span> <span class="swap-icon">⇆</span></div>
+                    <span class="calculator-icon">+/-</span>
+                </div>
+                
+                <!-- Stop Price 입력창 -->
+                <div class="input-group">
+                    <label>Stop Price</label>
+                    <div class="input-box right-align">
+                        <span class="dropdown-text">Last ▾</span>
+                    </div>
+                </div>
+                
+                <!-- Price 입력창 -->
+                <div class="input-group">
+                    <label>Price</label>
+                    <div class="price-input-wrapper">
+                        <div class="input-box">
+                            <input type="text" id="bf_price" value="2,070.36">
+                        </div>
+                        <button class="bbo-btn">BBO</button>
+                    </div>
+                </div>
+                
+                <!-- Size 입력창 -->
+                <div class="input-group">
+                    <label>Size</label>
+                    <div class="input-box right-align">
+                        <input type="number" id="bf_size" placeholder="0.00" style="flex:1; background:transparent; border:none; color:#EAECEF; font-size:1rem; outline:none; text-align:left;" oninput="updateBfSliderFromSize()">
+                        <span class="dropdown-text">USDT ▾</span>
+                    </div>
+                </div>
+                
+                <!-- 사이즈 조절 슬라이더 -->
+                <div class="slider-container" id="bf_slider_container" style="cursor:pointer; height:20px; display:flex; align-items:center;">
+                    <div style="position:relative; width:100%; height:2px; background:#474d57;">
+                        <div id="bf_slider_progress" style="position:absolute; top:0; left:0; height:100%; background:#F0B90B; width:0%;"></div>
+                        <div class="slider-diamond" style="left:0%;" onclick="setBfSizePct(0)"></div>
+                        <div class="slider-diamond" style="left:25%;" onclick="setBfSizePct(25)"></div>
+                        <div class="slider-diamond" style="left:50%;" onclick="setBfSizePct(50)"></div>
+                        <div class="slider-diamond" style="left:75%;" onclick="setBfSizePct(75)"></div>
+                        <div class="slider-diamond" style="left:100%;" onclick="setBfSizePct(100)"></div>
+                        <div id="bf_slider_handle" style="position:absolute; top:50%; left:0%; width:12px; height:12px; background:#fff; border-radius:50%; transform:translate(-50%, -50%); box-shadow:0 0 5px rgba(0,0,0,0.5); pointer-events:none;"></div>
+                    </div>
+                </div>
+                
+                <!-- 체크박스 및 TIF -->
+                <div class="checkbox-group">
+                    <label class="check-label" style="display:block; margin-bottom:12px;">
+                        <input type="checkbox" id="bf_use_tpsl" class="binance-checkbox"> <span class="label-text">TP/SL</span>
+                    </label>
+                    
+                    <div class="reduce-only-row">
+                        <label class="check-label">
+                            <input type="checkbox" id="bf_reduce_only" checked class="binance-checkbox"> <span class="white-text">Reduce-Only</span>
+                        </label>
+                        <div class="tif-text">TIF <span class="white-text">GTC ▾</span></div>
+                    </div>
+                </div>
+                
+                <!-- 매수/매도 버튼 -->
+                <div class="action-buttons">
+                    <button class="btn-buy-long" id="bf_btn_buy" onclick="submitBinanceFuturesOrder('BUY')">Buy/Long</button>
+                    <button class="btn-sell-short" id="bf_btn_sell" onclick="submitBinanceFuturesOrder('SELL')">Sell/Short</button>
+                </div>
+                
+                <!-- 예상 비용 -->
+                <div class="cost-info">
+                    <div class="cost-col">
+                        <div>Cost <span class="white-text">0.00 USDT</span></div>
+                        <div>Max <span class="white-text">0.00 USDT</span></div>
+                    </div>
+                    <div class="cost-col right-col">
+                        <div>Cost <span class="white-text">0.00 USDT</span></div>
+                        <div>Max <span class="white-text">0.00 USDT</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- 메인 대시보드 Wrapper (로그인 전에는 숨김) -->
+
     <div class="dashboard-container" id="mainDashboard" style="display: none; opacity: 0; transition: opacity 0.5s;">
         <!-- Header -->
         <header class="header">
-            <div class="logo-area">
-                <div class="pulse-indicator" id="pulseIndicator"></div>
+            <div class="logo-area" style="display:flex; align-items:center;">
+                <img src="/static/img/alro_main.png" alt="ARLO" style="width: 40px; height: 40px; border-radius: 50%; box-shadow: 0 0 10px var(--primary); margin-right: 12px;">
                 <h1>Arlo <span>Terminal</span></h1>
             </div>
             <div class="system-status desktop-only">
@@ -138,7 +244,14 @@
             <!-- Left: 주식/코인 병합 포트폴리오 -->
             <section class="glass-panel target-stocks">
                 <div class="panel-header">
-                    <h2>🎯 자산 모니터링 포트폴리오</h2>
+                    <h2>💎 암호화폐 모니터링</h2>
+                </div>
+                <div class="stock-list" id="coinContainer">
+                    <div class="loader">상태 확인 중...</div>
+                </div>
+                
+                <div class="panel-header" style="margin-top: 2rem;">
+                    <h2>📈 국내/해외 주식 모니터링</h2>
                 </div>
                 <div class="stock-list" id="stockContainer">
                     <div class="loader">상태 확인 중...</div>

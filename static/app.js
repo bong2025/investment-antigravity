@@ -1,4 +1,5 @@
 const stockContainer = document.getElementById('stockContainer');
+const coinContainer = document.getElementById('coinContainer');
 const logContainer = document.getElementById('logContainer');
 const valToken = document.getElementById('valToken');
 const valMarket = document.getElementById('valMarket');
@@ -200,14 +201,183 @@ function closeChart() {
 
 // 브라우저 뒤로 가기 버튼 감지 로직
 window.onpopstate = function(event) {
-    const modal = document.getElementById('chartModal');
-    if (modal && modal.classList.contains('open')) {
+    const chartModal = document.getElementById('chartModal');
+    const binanceModal = document.getElementById('binanceFuturesModalOverlay');
+    
+    if (chartModal && chartModal.classList.contains('open')) {
         // 차트만 닫고 이벤트 종료
-        modal.classList.remove('open');
+        chartModal.classList.remove('open');
         document.getElementById('tv_chart_container').innerHTML = '';
         _currentTvSymbol = null;
     }
+    
+    if (binanceModal && binanceModal.classList.contains('open')) {
+        binanceModal.classList.remove('open');
+    }
 };
+
+let currentBfSymbol = 'BTCUSDT';
+
+function openBinanceFutures(symbol = 'BTCUSDT', price = '') {
+    if (typeof event !== 'undefined' && event && event.stopPropagation) {
+        event.stopPropagation();
+    }
+    
+    currentBfSymbol = symbol;
+    const modal = document.getElementById('binanceFuturesModalOverlay');
+    if (modal) {
+        // 현재가 세팅
+        const priceInput = document.getElementById('bf_price');
+        if(priceInput && price) {
+            priceInput.value = price.replace(/[^0-9.]/g, '');
+        }
+        
+        modal.classList.add('open');
+        // 초기화
+        const sizeInput = document.getElementById('bf_size');
+        if (sizeInput) sizeInput.value = '';
+        setBfSizePct(0);
+        setBfOrderType('market'); // 기본값을 시장가로 설정
+    }
+}
+
+function closeBinanceFutures(event) {
+    if (event && event.stopPropagation) {
+        event.stopPropagation(); 
+    }
+    const modal = document.getElementById('binanceFuturesModalOverlay');
+    if (modal) {
+        modal.classList.remove('open');
+    }
+}
+
+// 바이낸스 마진 모드 토글
+function toggleBfMarginMode() {
+    const btn = document.getElementById('bf_margin_mode');
+    if (!btn) return;
+    btn.innerText = (btn.innerText === 'Isolated') ? 'Cross' : 'Isolated';
+}
+
+// 바이낸스 레버리지 변경 (순환 방식: 20x -> 50x -> 100x -> 1x)
+function changeBfLeverage() {
+    const btn = document.getElementById('bf_leverage');
+    if (!btn) return;
+    const commonLeverages = [1, 20, 50, 100];
+    let current = parseInt(btn.innerText) || 20;
+    
+    let nextIndex = (commonLeverages.indexOf(current) + 1) % commonLeverages.length;
+    let nextLev = commonLeverages[nextIndex];
+    
+    btn.innerText = nextLev + 'x';
+    showToast(`레버리지가 ${nextLev}x로 변경되었습니다.`, 'info');
+}
+
+// 주문 타입 전환 (Market / Limit)
+function setBfOrderType(type) {
+    const types = document.querySelectorAll('.order-types .type-link');
+    types.forEach(el => {
+        el.classList.remove('active-type');
+        const text = el.innerText.toLowerCase().replace('▾', '').trim();
+        if (text === type.toLowerCase()) {
+            el.classList.add('active-type');
+        }
+    });
+    
+    // Limit인 경우 가격 입력창 활성화, Market인 경우 비활성화 등 추가 로직 가능
+    const priceInput = document.getElementById('bf_price');
+    if (type === 'market') {
+        if (priceInput) priceInput.readOnly = true;
+    } else {
+        if (priceInput) priceInput.readOnly = false;
+    }
+}
+
+// 슬라이더 조절 (퍼센트 기반)
+function setBfSizePct(pct) {
+    const sizeInput = document.getElementById('bf_size');
+    const handle = document.getElementById('bf_slider_handle');
+    const progress = document.getElementById('bf_slider_progress');
+    
+    if (handle) handle.style.left = pct + '%';
+    if (progress) progress.style.width = pct + '%';
+    
+    // 실제 잔고 기반 계산 (여기서는 $1000 가상 잔고 기준 예시)
+    if (sizeInput) {
+        const virtualBalance = 1000; 
+        const amount = (virtualBalance * (pct / 100)).toFixed(2);
+        sizeInput.value = amount > 0 ? amount : '';
+    }
+}
+
+function updateBfSliderFromSize() {
+    const handle = document.getElementById('bf_slider_handle');
+    const progress = document.getElementById('bf_slider_progress');
+    if (handle) handle.style.left = '0%';
+    if (progress) progress.style.width = '0%';
+}
+
+// 선물 주문 제출
+async function submitBinanceFuturesOrder(side) {
+    const sizeInput = document.getElementById('bf_size');
+    const size = parseFloat(sizeInput.value);
+    const priceInput = document.getElementById('bf_price');
+    const price = parseFloat(priceInput.value.replace(/,/g, ''));
+    
+    const marginMode = document.getElementById('bf_margin_mode').innerText.toUpperCase();
+    const leverage = parseInt(document.getElementById('bf_leverage').innerText);
+    const useTpSl = document.getElementById('bf_use_tpsl').checked;
+    
+    if (!size || size <= 0) {
+        showToast('주문 수량을 입력해주세요.', 'error');
+        sizeInput.focus();
+        return;
+    }
+
+    const btn = side === 'BUY' ? document.getElementById('bf_btn_buy') : document.getElementById('bf_btn_sell');
+    const originalText = btn.innerText;
+    btn.disabled = true;
+    btn.innerText = '전송 중...';
+
+    try {
+        // 바이낸스 선물 규격에 맞게 기호 변환 (BTC-USD -> BTCUSDT 등)
+        let tradeSymbol = currentBfSymbol;
+        if (tradeSymbol.includes('-USD')) {
+            tradeSymbol = tradeSymbol.replace('-USD', 'USDT');
+        } else if (!tradeSymbol.endsWith('USDT')) {
+            tradeSymbol = tradeSymbol + 'USDT';
+        }
+
+        const payload = {
+            side: side === 'BUY' ? 'BUY' : 'SELL',
+            symbol: tradeSymbol,
+            type: 'MARKET', 
+            amount: size,   
+            margin_mode: marginMode,
+            leverage: leverage,
+            use_tp_sl: useTpSl
+        };
+
+        const response = await fetch('/api/trade/futures', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        const result = await response.json();
+        if (result.status === 'success' || result.orderId) {
+            showToast(`🚀 [${side}] ${tradeSymbol} 주문 성공!`, 'success');
+            setTimeout(closeBinanceFutures, 500);
+        } else {
+            showToast(`❌ 주문 실패: ${result.msg || '서버 오류'}`, 'error');
+        }
+    } catch (e) {
+        console.error(e);
+        showToast('백엔드 통신 오류가 발생했습니다.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerText = originalText;
+    }
+}
 
 
 // 백테스트 실행
@@ -411,19 +581,35 @@ function toTvSymbol(sym, name) {
 }
 
 function updateStocks(stocks) {
-    if (!stocks || stocks.length === 0) {
-        stockContainer.innerHTML = '<div style="color:var(--text-bright); text-align:center; padding: 2rem;">검색창에서 모니터링할 종목(예: BTC-USD, AAPL)을 추가해주세요.</div>';
+    if (!stocks) return;
+    
+    // 코인과 주식 분리
+    const coinStocks = stocks.filter(s => s.type === 'coin');
+    const normalStocks = stocks.filter(s => s.type !== 'coin');
+
+    renderStockGroup(coinContainer, coinStocks, "등록된 암호화폐가 없습니다.");
+    renderStockGroup(stockContainer, normalStocks, "등록된 주식 종목이 없습니다.");
+}
+
+/**
+ * 특정 그룹(코인/주식)을 타겟 컨테이너에 렌더링 (DOM 재활용 기법 유지)
+ */
+function renderStockGroup(container, items, emptyMsg) {
+    if (!container) return;
+    
+    if (items.length === 0) {
+        container.innerHTML = `<div style="color:var(--text-bright); text-align:center; padding: 2rem; opacity:0.6;">${emptyMsg}</div>`;
         return;
     }
 
-    // 1. 기존 카드들 인덱싱 (업데이트용)
+    // 1. 기존 카드들 인덱싱
     const existingCards = {};
-    stockContainer.querySelectorAll('.stock-card').forEach(card => {
+    container.querySelectorAll('.stock-card').forEach(card => {
         const symbolEl = card.querySelector('.stock-code');
         if (symbolEl) existingCards[symbolEl.textContent.trim()] = card;
     });
 
-    const newSymbols = stocks.map(s => s.symbol);
+    const newSymbols = items.map(s => s.symbol);
 
     // 2. 삭제된 종목 제거
     Object.keys(existingCards).forEach(sym => {
@@ -434,7 +620,7 @@ function updateStocks(stocks) {
     });
 
     // 3. 종목 순서 정렬 및 업데이트/생성
-    stocks.forEach((stock, idx) => {
+    items.forEach((stock, idx) => {
         const symbol = stock.symbol;
         const card = existingCards[symbol];
         const tvSym = toTvSymbol(stock.symbol, stock.name);
@@ -442,7 +628,7 @@ function updateStocks(stocks) {
         const formId = 'tradeForm_' + safeSym;
 
         if (card) {
-            // [업데이트 모드] 기존 카드가 있으면 필요한 부분만 변경 (깜빡임 방지)
+            // [업데이트 모드]
             const priceEl = card.querySelector('.stock-price');
             if (priceEl && priceEl.textContent !== stock.price) {
                 priceEl.textContent = stock.price;
@@ -458,21 +644,22 @@ function updateStocks(stocks) {
             const descEl = card.querySelector('.stock-info div:last-child');
             if (descEl) descEl.textContent = stock.desc || '';
 
-            // 인라인 폼 현재가 라벨 업데이트 (열려있을 때만)
             const formPriceLabel = card.querySelector(`#${formId} span[style*="color:#8892b0"]`);
             if (formPriceLabel) formPriceLabel.textContent = `현재가: ${stock.price}`;
 
-            // 순서가 바뀌었다면 위치 조정
-            if (stockContainer.children[idx] !== card) {
-                stockContainer.insertBefore(card, stockContainer.children[idx]);
+            if (container.children[idx] !== card) {
+                container.insertBefore(card, container.children[idx]);
             }
         } else {
-            // [생성 모드] 새로운 종목이면 가상 DOM으로 렌더링 후 삽입
+            // [생성 모드]
             const tempDiv = document.createElement('div');
             const isActive = stock.signal.includes('매수');
             const badgeClass = isActive ? 'stock-signal active' : 'stock-signal';
             const isFormOpen = openForms.has(formId);
             const displayStyle = isFormOpen ? 'block' : 'none';
+
+            const isCoin = stock.type === 'coin';
+            const futuresBtnHTML = isCoin ? `<button onclick="openBinanceFutures('${stock.symbol}', '${stock.price}')" style="background:rgba(240, 185, 11, 0.15); color:#F0B90B; border:1px solid rgba(240, 185, 11, 0.3); font-size:0.75rem; padding: 4px 8px; border-radius:4px; cursor:pointer;" title="바이낸스 선물 주문">⚡ 선물(F)</button>` : '';
 
             tempDiv.innerHTML = `
                 <div class="stock-card" id="card_${safeSym}" onclick="openChart('${stock.name.replace(/'/g, "\\'")}', '${tvSym}', '${stock.symbol}', '${stock.price}')">
@@ -490,10 +677,15 @@ function updateStocks(stocks) {
                         </div>
                     </div>
                     <div class="stock-actions" onclick="event.stopPropagation();">
-                        <button class="btn-buy" onclick="toggleTradeForm('${formId}', '매수', '${stock.name.replace(/'/g, "\\'")}', '${stock.price}')">📈 매수</button>
-                        <button class="btn-sell" onclick="toggleTradeForm('${formId}', '매도', '${stock.name.replace(/'/g, "\\'")}', '${stock.price}')" style="background:rgba(0,240,255,0.15);color:var(--primary);border:1px solid rgba(0,240,255,0.3);">📉 매도</button>
-                        <button class="btn-sell" onclick="runBacktest('${stock.symbol}')" style="background:rgba(100,255,218,0.1); color:#64ffda; border:1px solid rgba(100, 255, 218, 0.2); font-size:0.75rem; padding: 4px 8px;">📊 백테스트</button>
-                        <button class="btn-remove" onclick="removeStock('${stock.symbol}', '${stock.name.replace(/'/g, "\\'")}')" title="모니터링 해제">✕</button>
+                        <div style="display:flex; gap:4px; width:100%;">
+                            <button class="btn-buy" style="flex:1;" onclick="toggleTradeForm('${formId}', '매수', '${stock.name.replace(/'/g, "\\'")}', '${stock.price}')">📈 현물 매수</button>
+                            <button class="btn-sell" style="flex:1; background:rgba(0,240,255,0.15);color:var(--primary);border:1px solid rgba(0,240,255,0.3);" onclick="toggleTradeForm('${formId}', '매도', '${stock.name.replace(/'/g, "\\'")}', '${stock.price}')">📉 현물 매도</button>
+                        </div>
+                        <div style="display:flex; gap:4px; width:100%; margin-top:4px;">
+                            ${futuresBtnHTML}
+                            <button class="btn-backtest" onclick="runBacktest('${stock.symbol}')" style="flex:1; background:rgba(100,255,218,0.1); color:#64ffda; border:1px solid rgba(100, 255, 218, 0.2); font-size:0.75rem; padding: 4px 8px; border-radius:4px; cursor:pointer;">📊 백테스트</button>
+                            <button class="btn-remove" onclick="removeStock('${stock.symbol}', '${stock.name.replace(/'/g, "\\'")}')" title="모니터링 해제" style="width:30px;">✕</button>
+                        </div>
                     </div>
                     <div class="trade-form-inline" id="${formId}" style="display:${displayStyle};" onclick="event.stopPropagation();">
                         <div style="font-size:0.8rem; color:#8892b0; margin-bottom:0.5rem;" id="${formId}_label">수량 입력</div>
@@ -515,21 +707,15 @@ function updateStocks(stocks) {
                 </div>
             `;
             const newCard = tempDiv.firstElementChild;
-            stockContainer.insertBefore(newCard, stockContainer.children[idx]);
+            container.insertBefore(newCard, container.children[idx]);
             
-            // 새 카드에 이벤트 바인딩
             const qtyInput = newCard.querySelector('input[type=number]');
             if(qtyInput) bindUpdateToInput(qtyInput);
         }
     });
-    
-    // 차트 주문폼 바인딩 (존재 시 1회 실행)
-    const chartQtyEl = document.getElementById('chartTradeForm_qty');
-    if (chartQtyEl && !chartQtyEl._bound) {
-        bindUpdateToInput(chartQtyEl);
-        chartQtyEl._bound = true;
-    }
 }
+
+
 
 // 수량 업데이트 공통 로직 분리
 function bindUpdateToInput(inp) {
@@ -686,8 +872,8 @@ function setQuantityByPercentage(formId, pct, symbol, priceStr) {
     }
 }
 
-// 주문 최종 확인
-function confirmTrade(formId, stockName, currentPrice) {
+// 주문 최종 확인 (현물/코인 스팟)
+async function confirmTrade(formId, stockName, currentPrice) {
     if (typeof event !== 'undefined' && event && event.stopPropagation) event.stopPropagation();
     
     // 차트 모달인 경우 전역 변수 사용 가능
@@ -697,46 +883,68 @@ function confirmTrade(formId, stockName, currentPrice) {
     }
 
     const qtyEl = document.getElementById(formId + '_qty');
+    const symbolEl = document.getElementById(formId + '_symbol'); // hidden input or stored symbol
+    const symbol = symbolEl ? symbolEl.value : (window._currentSymbol || '');
+    
     let labelEl = document.getElementById(formId + '_label');
     if (!labelEl && formId === 'chartTradeForm') labelEl = document.getElementById('chartQtyLabel');
     
     const action = labelEl ? (labelEl.dataset.action || '주문') : '주문';
-    const qty = qtyEl ? qtyEl.value : '1';
+    const qty = qtyEl ? qtyEl.value : '0';
 
-    if (!qty || isNaN(qty) || Number(qty) <= 0) {
+    if (!qty || isNaN(qty) || parseFloat(qty) <= 0) {
         if(qtyEl) qtyEl.style.border = '1px solid rgba(255,0,0,0.5)';
         showToast("유효한 수량을 입력해주세요.", "error");
         return;
     }
 
     const priceNum = parseFloat(currentPrice.replace(/[^0-9.]/g,'')) || 0;
-    const estimated = (Number(qty) * priceNum).toLocaleString('ko-KR', {maximumFractionDigits:0});
+    const estimated = (parseFloat(qty) * priceNum).toLocaleString('ko-KR', {maximumFractionDigits:0});
 
     // 1. 사용자에게 최종 "예/아니오" 묻기
     const isConfirmed = confirm(`${stockName} 종목을 ${qty}개 ${action}하시겠습니까?\n(예상 금액: ₩${estimated})`);
-    
     if (!isConfirmed) return;
 
     // 2. 주문 진행 상태 표시
     const confirmBtn = document.getElementById(formId + '_confirm');
+    const originalText = confirmBtn ? confirmBtn.textContent : '주문 확인';
     if(confirmBtn) {
         confirmBtn.disabled = true;
-        confirmBtn.textContent = `⏳ ${action} 주문 전송 중...`;
+        confirmBtn.textContent = `⏳ ${action} 전송 중...`;
     }
 
-    setTimeout(() => {
-        // 3. 주문 완료 알림창 띄우기
-        alert(`${stockName} ${action}처리가 완료되었습니다! ✅`);
-        
-        if(confirmBtn) {
-            confirmBtn.textContent = `✅ ${action} 완료!`;
-            setTimeout(() => {
-                closeTrade(formId);
-                confirmBtn.disabled = false;
-                confirmBtn.textContent = `주문 확인`;
-            }, 1000);
+    try {
+        const payload = {
+            symbol: symbol,
+            action: action, // "매수" or "매도" (백엔드에서 파싱함)
+            qty: parseFloat(qty),
+            price: priceNum
+        };
+
+        const response = await fetch('/api/trade', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        const result = await response.json();
+        if (result.status === 'success') {
+            alert(`${stockName} ${action} 주문 성공! ✅`);
+            showToast(`${stockName} 주문 처리가 완료되었습니다.`, 'success');
+            closeTrade(formId);
+        } else {
+            alert(`⚠️ 주문 실패: ${result.msg}`);
+            showToast(result.msg, 'error');
         }
-    }, 1000);
+    } catch (e) {
+        console.error(e);
+        showToast('통신 오류가 발생했습니다.', 'error');
+    } finally {
+        if(confirmBtn) {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = originalText;
+        }
+    }
 }
 
 
