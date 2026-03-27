@@ -2148,5 +2148,6 @@ if __name__ == "__main__":
     # [추가] 선물 루프 별도 스레드로 시작
     threading.Thread(target=futures_worker, daemon=True).start()
     
-    # FastAPI 서버 실행
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    # FastAPI 서버 실행 (Railway 등 클라우드 할당 포트 지원)
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run(app, host="0.0.0.0", port=port)

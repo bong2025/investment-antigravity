@@ -1,0 +1,10 @@
+# 🚫 배포에서 제외할 파일들
+.venv
+venv
+.git
+.gitignore
+.env
+.DS_Store
+*.log
+__pycache__
+*.pyc
