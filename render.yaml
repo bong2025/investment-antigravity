@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: antigravity-bot
+    runtime: docker
+    plan: free
+    region: singapore # 아시아 지역 (바이낸스 접속 유리)
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: BINANCE_API_KEY
+        sync: false
+      - key: BINANCE_SECRET_KEY
+        sync: false
+      - key: KIS_APP_KEY
+        sync: false
+      - key: KIS_APP_SECRET
+        sync: false
+      - key: KIS_ACCOUNT_NUM
+        sync: false
+      - key: KIS_ACCOUNT_PRDT
+        value: "01"
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: KIS_URL_BASE
+        value: "https://openapi.koreainvestment.com:9443" # 실전 투자용 실전 도메인
